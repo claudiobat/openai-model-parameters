@@ -1,2 +1,54 @@
-# OpenAI-Model-Parameters
-Adds an "OpenAI ChatGPT (con parametri avanzati)" language model to the admin panel, exposing reasoning effort, verbosity, request timeout and retries for OpenAI models.
+# OpenAI Model Parameters
+
+A Cheshire Cat AI plugin that adds an **"OpenAI ChatGPT (con parametri avanzati)"** language model to the admin panel. It works like the built-in "OpenAI ChatGPT" model and also exposes four request parameters that the panel does not offer: reasoning effort, verbosity, request timeout and retries.
+
+## Why
+
+Reasoning models such as `gpt-5-mini` spend time "thinking" before every answer. On a first-level help-desk chatbot, lowering the reasoning effort from the default `medium` to `low` cut the median response time from 9.7 to 4.3 seconds in tests on 2026-11-30.
+
+The built-in model configuration has no field for it. The value can be forced through the API as a hidden field, but the admin panel neither shows it nor keeps it: saving the model settings from the panel silently deletes it. This plugin makes these parameters regular, visible fields.
+
+## Parameters
+
+The defaults reproduce the behaviour of the built-in model: selecting this model changes nothing until a value is modified.
+
+| Field | Default | Values | Notes |
+| --- | --- | --- | --- |
+| OpenAI API key | — (required) | text | As in the built-in model |
+| Model | `gpt-5-mini` | text | As in the built-in model |
+| Temperature | `1` | number | GPT-5 models accept only `1` |
+| Streaming | on | on/off | Affects only WebSocket clients (the admin chat); clients using HTTP `/message` receive the full answer either way |
+| Reasoning effort | `default` | `default`, `minimal`, `low`, `medium`, `high` | `default` sends nothing and the model uses its own default (`medium` for GPT-5) |
+| Verbosity | `default` | `default`, `low`, `medium`, `high` | Length of the answer. `default` sends nothing |
+| Request timeout | empty (no limit) | seconds, > 0 | How long to wait for OpenAI before giving up. If set, not below 30 |
+| Retries | empty (library default, 2) | integer ≥ 0 | How many times a failed request is retried. Empty sends nothing |
+
+An invalid value (for example a negative number of retries) stops the model from loading: the Cat log shows `OpenAI Model Parameters: invalid setting: ...` followed by `Error during LLM instantiation`, and the Cat falls back to its default model.
+
+Reasoning effort and verbosity are sent inside `extra_body`, so they reach OpenAI even when the OpenAI library installed in the Cat image is too old to know them.
+
+Use reasoning effort and verbosity only with models that support them (GPT-5 family and other reasoning models). With other models leave them on `default`.
+
+## Requirements
+
+| Component | Requirement |
+| --- | --- |
+| Cheshire Cat AI | `1.9.2`, on the `1.x` line |
+| Python packages | none beyond the core (`langchain_openai` is part of it) |
+
+## Installation
+
+1. Copy the `openai-model-parameters` folder into the Cheshire Cat plugins directory, or build the ZIP with `python .tools/package-plugin.py` and upload `dist/openai_model_parameters.zip` from the admin panel. Do not rename the ZIP: Cheshire Cat AI derives the plugin id from the file name, so a different name installs a second copy instead of replacing the existing one.
+2. Activate **OpenAI Model Parameters** from the plugins list. Nothing changes yet.
+3. In *Settings → Language Model* choose **OpenAI ChatGPT (con parametri avanzati)**, enter the OpenAI key, set the parameters and save.
+4. Send a test message and check that it is answered.
+
+## Important
+
+- **Before deactivating or uninstalling the plugin, switch the language model back to "OpenAI ChatGPT".** If the selected model belongs to a plugin that is no longer active, Cheshire Cat AI silently falls back to a default model that does not really answer, and the chatbot appears broken without an obvious error.
+- A value that OpenAI rejects makes every message fail. After any change, send a test message; if it fails, restore the previous value from the panel.
+- After a Cheshire Cat AI upgrade, check that the model still loads: the plugin relies on how the core builds language models.
+
+## License
+
+GNU General Public License v3.0. See `LICENSE`.

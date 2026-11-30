@@ -1,0 +1,8 @@
+{
+    "name": "OpenAI Model Parameters",
+    "version": "0.1.0",
+    "description": "Adds the language model \"OpenAI ChatGPT (con parametri avanzati)\": the built-in OpenAI chat model plus reasoning effort, verbosity, request timeout and retries.",
+    "author_name": "Claudio Battaglino",
+    "plugin_url": "https://github.com/claudiobat/openai-model-parameters",
+    "tags": "openai, llm, gpt-5, reasoning effort, verbosity"
+}
