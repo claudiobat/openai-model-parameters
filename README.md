@@ -20,8 +20,10 @@ The defaults reproduce the behaviour of the built-in model: selecting this model
 | Streaming | on | on/off | Affects only WebSocket clients (the admin chat); clients using HTTP `/message` receive the full answer either way |
 | Reasoning effort | `default` | `default`, `minimal`, `low`, `medium`, `high` | `default` sends nothing and the model uses its own default (`medium` for GPT-5) |
 | Verbosity | `default` | `default`, `low`, `medium`, `high` | Length of the answer. `default` sends nothing |
-| Request timeout | empty (no limit) | seconds, > 0 | How long to wait for OpenAI before giving up. If set, not below 30 |
-| Retries | empty (library default, 2) | integer ≥ 0 | How many times a failed request is retried. Empty sends nothing |
+| Request timeout | `600` | seconds, > 0 | How long to wait for an answer from OpenAI. `600` is the OpenAI library default. Not below 30. The connection timeout stays at the library's 5 seconds |
+| Retries | `2` | integer ≥ 0 | How many times a failed request is retried. `2` is the OpenAI library default |
+
+Request timeout and retries are pre-filled with the defaults of the OpenAI library in the Cat image, so the request behaves as with the built-in model. A cleared field is not sent and the library default applies.
 
 An invalid value (for example a negative number of retries) stops the model from loading: the Cat log shows `OpenAI Model Parameters: invalid setting: ...` followed by `Error during LLM instantiation`, and the Cat falls back to its default model.
 
@@ -45,7 +47,7 @@ Use reasoning effort and verbosity only with models that support them (GPT-5 fam
 5. Check the Cat log. Every time the model is loaded the plugin writes one line with the values in use (never the API key):
 
    ```text
-   OpenAI Model Parameters: creating ChatOpenAI (model=gpt-5-mini, reasoning_effort=low, verbosity=default, timeout=default, max_retries=default)
+   OpenAI Model Parameters: creating ChatOpenAI (model=gpt-5-mini, reasoning_effort=low, verbosity=default, timeout=600.0, max_retries=2)
    ```
 
    `Error during LLM instantiation` in the log means the model did not load and the Cat is using its default model.

@@ -40,7 +40,8 @@ Run once at the start of a session, and again only if the user asks to reload th
 - **Do not rename `LLMOpenAIChatWithParametersConfig`** or its fields: the Cat stores the class name as the selected model and the field names as saved settings.
 - **Do not rename the ZIP** built by `.tools/package-plugin.py`, and do not put the version in its name: a different name installs a second copy of the plugin.
 - **Log why the model failed to load**, naming the field and never the settings, because the core does not log the cause.
-- **"Default" means "do not send".** Every optional parameter has a default that leaves the request exactly as the core would send it, so selecting the plugin's model changes nothing until a value is set.
+- **Request timeout and retries are pre-filled with the OpenAI library defaults** (600 s, 2 retries; openai 1.39.0 in the image). The timeout is passed as `httpx.Timeout(value, connect=5)` so the connection timeout stays at the library's 5 seconds; a plain number would raise it to the full value. Re-check these defaults after an image upgrade.
+- **"Default" means "do not send"** for reasoning effort and verbosity, which some models reject. Every optional parameter has a default that leaves the request exactly as the core would send it, so selecting the plugin's model changes nothing until a value is set.
 - **Keep the decision logic testable without the Cat.** The function that turns saved settings into `ChatOpenAI` arguments must be pure and import nothing from `cat`.
 - **Tests and development scripts live in hidden folders** (`.tests/`, `.tools/`). The Cat imports every `.py` file in a plugin folder except those inside hidden folders.
 - Prefer small, explicit code over abstractions. Explain non-obvious choices in comments tied to the core behaviour they depend on.

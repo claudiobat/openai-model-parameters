@@ -25,14 +25,25 @@ SAVED = {
     "streaming": True,
     "reasoning_effort": "default",
     "verbosity": "default",
-    "request_timeout": None,
-    "max_retries": None,
+    "request_timeout": 600.0,
+    "max_retries": 2,
 }
 
 
 class FakeChatOpenAI:
     def __init__(self, **kwargs):
         self.kwargs = kwargs
+
+
+class FakeTimeout:
+    """Stand-in for httpx.Timeout(timeout, connect=...)."""
+
+    def __init__(self, timeout, *, connect):
+        self.timeout = timeout
+        self.connect = connect
+
+    def __eq__(self, other):
+        return (self.timeout, self.connect) == (other.timeout, other.connect)
 
 
 @pytest.fixture
@@ -62,6 +73,7 @@ def plugin(monkeypatch):
         "cat.mad_hatter": {},
         "cat.mad_hatter.decorators": {"hook": lambda func: func},
         "langchain_openai": {"ChatOpenAI": FakeChatOpenAI},
+        "httpx": {"Timeout": FakeTimeout},
     }
     for name, attributes in stubs.items():
         module = types.ModuleType(name)
@@ -99,9 +111,10 @@ def test_schema_shown_in_the_panel(plugin):
     assert props["streaming"]["default"] is True
     assert props["reasoning_effort"]["default"] == "default"
     assert props["verbosity"]["default"] == "default"
-    assert props["request_timeout"]["default"] is None
+    # Pre-filled with the OpenAI library defaults (openai 1.39.0).
+    assert props["request_timeout"]["default"] == 600.0
     assert props["request_timeout"]["type"] == "number"
-    assert props["max_retries"]["default"] is None
+    assert props["max_retries"]["default"] == 2
     assert props["max_retries"]["type"] == "integer"
 
 
@@ -121,7 +134,7 @@ def test_same_field_names_as_the_builtin_model(plugin):
 
 # --- model creation as the core does it --------------------------------------------
 
-def test_core_call_with_defaults_builds_plain_chat_openai(plugin):
+def test_core_call_with_panel_defaults_matches_the_library_defaults(plugin):
     llm = plugin.LLMOpenAIChatWithParametersConfig.get_llm_from_config(dict(SAVED))
     assert isinstance(llm, FakeChatOpenAI)
     assert llm.kwargs == {
@@ -129,7 +142,31 @@ def test_core_call_with_defaults_builds_plain_chat_openai(plugin):
         "model_name": "gpt-5-mini",
         "temperature": 1.0,
         "streaming": True,
+        # Same as httpx.Timeout(600, connect=5), the openai library default.
+        "timeout": FakeTimeout(600.0, connect=5.0),
+        "max_retries": 2,
     }
+
+
+def test_cleared_fields_send_nothing(plugin):
+    saved = {**SAVED, "request_timeout": None, "max_retries": ""}
+    llm = plugin.LLMOpenAIChatWithParametersConfig.get_llm_from_config(saved)
+    assert "timeout" not in llm.kwargs
+    assert "max_retries" not in llm.kwargs
+
+
+def test_timeout_keeps_the_library_connect_timeout(plugin):
+    llm = plugin.LLMOpenAIChatWithParametersConfig.get_llm_from_config(
+        {**SAVED, "request_timeout": 60}
+    )
+    assert llm.kwargs["timeout"] == FakeTimeout(60, connect=5.0)
+
+
+def test_timeout_below_five_seconds_also_limits_connect(plugin):
+    llm = plugin.LLMOpenAIChatWithParametersConfig.get_llm_from_config(
+        {**SAVED, "request_timeout": 3}
+    )
+    assert llm.kwargs["timeout"] == FakeTimeout(3, connect=3)
 
 
 def test_core_call_with_values(plugin):
@@ -142,7 +179,7 @@ def test_core_call_with_values(plugin):
     }
     llm = plugin.LLMOpenAIChatWithParametersConfig.get_llm_from_config(saved)
     assert llm.kwargs["extra_body"] == {"reasoning_effort": "low", "verbosity": "low"}
-    assert llm.kwargs["timeout"] == 60
+    assert llm.kwargs["timeout"] == FakeTimeout(60, connect=5.0)
     assert llm.kwargs["max_retries"] == 1
 
 
@@ -154,7 +191,7 @@ def test_info_log_has_parameters_and_no_key(plugin):
         (
             "info",
             "OpenAI Model Parameters: creating ChatOpenAI (model=gpt-5-mini, "
-            "reasoning_effort=low, verbosity=default, timeout=default, max_retries=default)",
+            "reasoning_effort=low, verbosity=default, timeout=600.0, max_retries=2)",
         )
     ]
 

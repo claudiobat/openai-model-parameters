@@ -223,3 +223,6 @@ __marimo__/
 .streamlit/secrets.toml
 
 PIANO_SVILUPPO.md
+
+# Cheshire Cat: per-installation plugin settings, created on activation
+settings.json

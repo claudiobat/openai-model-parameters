@@ -14,6 +14,7 @@ core upgrade:
 from enum import Enum
 from typing import Type
 
+import httpx
 from langchain_openai import ChatOpenAI
 from pydantic import ConfigDict, Field
 
@@ -61,8 +62,23 @@ class ChatOpenAIWithParameters:
             # The message names only the field, never the settings (API key).
             log.error(f"OpenAI Model Parameters: invalid setting: {error}")
             raise
+        if "timeout" in kwargs:
+            kwargs["timeout"] = _request_timeout(kwargs["timeout"])
         log.info(f"OpenAI Model Parameters: creating ChatOpenAI ({summary})")
         return ChatOpenAI(**kwargs)
+
+
+# The OpenAI library default is httpx.Timeout(600, connect=5)
+# (openai/_constants.py, DEFAULT_TIMEOUT; openai 1.39.0 in the Cat image).
+# A plain number would set the connect timeout too: with 600 an unreachable
+# OpenAI would hang 10 minutes per attempt instead of 5 seconds. So the panel
+# value sets read/write/pool, and connect stays at the library's 5 seconds.
+# httpx is a dependency of the openai library, so it is always installed.
+LIBRARY_CONNECT_TIMEOUT = 5.0
+
+
+def _request_timeout(seconds: float) -> httpx.Timeout:
+    return httpx.Timeout(seconds, connect=min(LIBRARY_CONNECT_TIMEOUT, seconds))
 
 
 # The class name is stored by the Cat as the selected model: renaming it breaks
@@ -88,18 +104,19 @@ class LLMOpenAIChatWithParametersConfig(LLMSettings):
         title="Verbosity",
         description="Length of the answer. 'default' sends nothing. Only for GPT-5 models.",
     )
-    # `float = None` instead of Optional[float]: same pattern as the core
-    # (`top_k: int = None` in cat/factory/llm.py), which keeps a plain number
-    # input in the panel. Empty means "not sent".
+    # Pre-filled with the OpenAI library defaults (openai 1.39.0 in the Cat
+    # image: 600 s, 2 retries), so the request behaves as with the built-in
+    # model. A field cleared in the panel is not sent, which also means the
+    # library default.
     request_timeout: float = Field(
-        default=None,
+        default=600.0,
         title="Request timeout (seconds)",
-        description="Empty: no limit. If set, not below 30.",
+        description="How long to wait for an answer. Library default: 600. Not below 30.",
     )
     max_retries: int = Field(
-        default=None,
+        default=2,
         title="Retries",
-        description="How many times a failed request is retried. Empty: library default (2).",
+        description="How many times a failed request is retried. Library default: 2.",
     )
 
     _pyclass: Type = ChatOpenAIWithParameters
