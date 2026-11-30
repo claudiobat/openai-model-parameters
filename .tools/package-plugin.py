@@ -33,7 +33,7 @@ PLUGIN_ID = "openai_model_parameters"
 ZIP_NAME = f"{PLUGIN_ID}.zip"
 
 # Nothing ships unless it is listed here. Development material (AI_BEHAVIOUR.md,
-# AGENTS.md, CLAUDE.md, PIANO_SVILUPPO.md, .tests/, .tools/, .git/) stays out.
+# AGENTS.md, CLAUDE.md, .tests/, .tools/, .git/) stays out.
 # `settings.json` must never be listed: it is local state, not source.
 REQUIRED_FILES = (
     "plugin.json",
