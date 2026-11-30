@@ -26,12 +26,20 @@ Run once at the start of a session, and again only if the user asks to reload th
 - The core pieces this plugin depends on, to re-check after any core upgrade:
   - hook `factory_allowed_llms` (`cat/mad_hatter/core_plugin/hooks/factory.py`);
   - `LLMSettings` and `get_llm_from_config` (`cat/factory/llm.py`): the core instantiates the model with `cls._pyclass.default(**saved_settings)`;
-  - fallback to the default LLM when instantiation fails (`cat/looking_glass/cheshire_cat.py`, `load_language_model`).
+  - fallback to the default LLM when instantiation fails (`cat/looking_glass/cheshire_cat.py`, `load_language_model`); the core logs only `Error during LLM instantiation`, without the cause;
+  - saving of the model settings without validation (`cat/routes/llm.py`, `upsert_llm_setting`): values may be missing, empty or strings;
+  - plugin id derived from the uploaded ZIP file name (`cat/mad_hatter/plugin_extractor.py`, `create_plugin_id`).
+- The Cat image runs **Python 3.10** (`core/Dockerfile`): do not use syntax or standard-library features from later versions.
 
 ## Engineering rules
 
 - **Zero new dependencies.** `langchain_openai` and `pydantic` come with the core. Do not add a `requirements.txt` unless a dependency becomes unavoidable; if it does, no comments, no blank lines, no exact pins (the core parses each line and aborts on the first invalid one).
 - **The OpenAI library in the image is old.** It rejects `reasoning_effort` as a direct argument (`Completions.create() got an unexpected keyword argument`). Parameters the library does not know must travel inside `extra_body`, which the library forwards unchecked. This was verified in production on 2026-11-30.
+- **Pass `extra_body` to `ChatOpenAI` as a direct argument, never inside `model_kwargs`.** An old `langchain_openai` moves it into `model_kwargs` by itself; a new one has it as a native field and rejects it inside `model_kwargs`.
+- **`_pyclass` must be a class**, not a function. Pydantic wraps a class in `ModelPrivateAttr` and the core reads `cls._pyclass.default`; a function is not wrapped and that call fails. `ChatOpenAIWithParameters.__new__` returns a plain `ChatOpenAI`.
+- **Do not rename `LLMOpenAIChatWithParametersConfig`** or its fields: the Cat stores the class name as the selected model and the field names as saved settings.
+- **Do not rename the ZIP** built by `.tools/package-plugin.py`, and do not put the version in its name: a different name installs a second copy of the plugin.
+- **Log why the model failed to load**, naming the field and never the settings, because the core does not log the cause.
 - **"Default" means "do not send".** Every optional parameter has a default that leaves the request exactly as the core would send it, so selecting the plugin's model changes nothing until a value is set.
 - **Keep the decision logic testable without the Cat.** The function that turns saved settings into `ChatOpenAI` arguments must be pure and import nothing from `cat`.
 - **Tests and development scripts live in hidden folders** (`.tests/`, `.tools/`). The Cat imports every `.py` file in a plugin folder except those inside hidden folders.
@@ -55,7 +63,8 @@ Run once at the start of a session, and again only if the user asks to reload th
 
 ## Definition of done
 
-- Unit tests for the argument-building logic pass.
+- `pytest`, run from the plugin folder, passes. New behaviour comes with new tests.
+- If a file is added to the plugin, it is also added to `REQUIRED_FILES` (or `OPTIONAL_FILES`) in `.tools/package-plugin.py` when it must ship, and the ZIP is rebuilt.
 - The plugin has been activated on a **local** Cat: the new model appears in *Settings → Language Model*, saves correctly and answers a message, with no instantiation error in the log.
 - `README.md` matches the actual parameters and defaults.
 - Report what changed, what was verified, and what remains open.

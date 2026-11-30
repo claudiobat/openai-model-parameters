@@ -42,12 +42,30 @@ Use reasoning effort and verbosity only with models that support them (GPT-5 fam
 2. Activate **OpenAI Model Parameters** from the plugins list. Nothing changes yet.
 3. In *Settings → Language Model* choose **OpenAI ChatGPT (con parametri avanzati)**, enter the OpenAI key, set the parameters and save.
 4. Send a test message and check that it is answered.
+5. Check the Cat log. Every time the model is loaded the plugin writes one line with the values in use (never the API key):
+
+   ```text
+   OpenAI Model Parameters: creating ChatOpenAI (model=gpt-5-mini, reasoning_effort=low, verbosity=default, timeout=default, max_retries=default)
+   ```
+
+   `Error during LLM instantiation` in the log means the model did not load and the Cat is using its default model.
 
 ## Important
 
 - **Before deactivating or uninstalling the plugin, switch the language model back to "OpenAI ChatGPT".** If the selected model belongs to a plugin that is no longer active, Cheshire Cat AI silently falls back to a default model that does not really answer, and the chatbot appears broken without an obvious error.
 - A value that OpenAI rejects makes every message fail. After any change, send a test message; if it fails, restore the previous value from the panel.
 - After a Cheshire Cat AI upgrade, check that the model still loads: the plugin relies on how the core builds language models.
+
+## Development
+
+| Path | Content |
+| --- | --- |
+| `openai_model_parameters.py` | Model configuration shown in the panel, `factory_allowed_llms` hook, model creation |
+| `chat_openai_kwargs.py` | Pure logic that turns the saved settings into `ChatOpenAI` arguments; imports nothing from the Cat |
+| `.tests/` | Unit tests. Run `pytest` from the plugin folder; no Cat needed |
+| `.tools/package-plugin.py` | Builds `dist/openai_model_parameters.zip` for the admin panel |
+
+Tests and tools live in hidden folders because the Cat imports every `.py` file in a plugin folder except those inside hidden folders.
 
 ## License
 
