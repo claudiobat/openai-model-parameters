@@ -18,6 +18,7 @@ Error messages never include the settings themselves: they hold the API key.
 
 from __future__ import annotations
 
+import math
 from enum import Enum
 from typing import Any, Mapping, Optional
 
@@ -25,6 +26,13 @@ DEFAULT = "default"
 
 REASONING_EFFORT_VALUES = (DEFAULT, "minimal", "low", "medium", "high")
 VERBOSITY_VALUES = (DEFAULT, "low", "medium", "high")
+
+# Limits for the numeric fields. A shorter timeout cuts off answers that need
+# reasoning, and each cut-off request is retried, so the chatbot gets slower,
+# not faster. Many retries turn an OpenAI outage into requests that hang for a
+# very long time. Keep in sync with the Field limits in openai_model_parameters.py.
+MIN_REQUEST_TIMEOUT = 30
+MAX_RETRIES = 10
 
 # Fields the plugin adds on top of the built-in model. They never reach
 # ChatOpenAI under these names.
@@ -70,14 +78,15 @@ def build_chat_openai_kwargs(settings: Mapping[str, Any]) -> dict:
 
     timeout = _optional_number(settings, "request_timeout")
     if timeout is not None:
-        if timeout <= 0:
-            raise ValueError("request_timeout must be greater than 0 seconds")
+        if timeout < MIN_REQUEST_TIMEOUT:
+            raise ValueError(f"request_timeout must be at least {MIN_REQUEST_TIMEOUT} seconds")
         kwargs["timeout"] = timeout
 
     retries = _optional_number(settings, "max_retries")
     if retries is not None:
-        if retries < 0 or retries != int(retries):
-            raise ValueError("max_retries must be an integer greater than or equal to 0")
+        # _optional_number returns only finite numbers, so int() cannot fail.
+        if not 0 <= retries <= MAX_RETRIES or retries != int(retries):
+            raise ValueError(f"max_retries must be an integer between 0 and {MAX_RETRIES}")
         kwargs["max_retries"] = int(retries)
 
     return kwargs
@@ -115,20 +124,24 @@ def _choice(settings: Mapping[str, Any], name: str, allowed: tuple) -> str:
 
 def _optional_number(settings: Mapping[str, Any], name: str) -> Optional[float]:
     """None and empty string mean "not set". Numeric strings are accepted
-    because the core does not convert the saved payload."""
+    because the core does not convert the saved payload. NaN and infinity are
+    rejected: float() accepts "nan" and "inf", and they slip past ordinary
+    comparisons (nan < 30 is False)."""
     value = settings.get(name)
     if value is None:
         return None
     if isinstance(value, bool):
         raise ValueError(f"{name} must be a number")
-    if isinstance(value, (int, float)):
-        return value
     if isinstance(value, str):
         text = value.strip()
         if text == "":
             return None
         try:
-            return float(text)
+            value = float(text)
         except ValueError:
             raise ValueError(f"{name} must be a number") from None
-    raise ValueError(f"{name} must be a number")
+    if not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a number")
+    if not math.isfinite(value):
+        raise ValueError(f"{name} must be a finite number")
+    return value

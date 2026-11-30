@@ -18,6 +18,8 @@ import pytest
 
 FAKE_KEY = "sk-test-NOT-A-REAL-KEY-0000"
 
+# Saved settings equivalent to the built-in model: plugin fields on "default"
+# and the OpenAI library defaults for timeout and retries.
 SAVED = {
     "openai_api_key": FAKE_KEY,
     "model_name": "gpt-5-mini",
@@ -109,13 +111,17 @@ def test_schema_shown_in_the_panel(plugin):
     assert props["model_name"]["default"] == "gpt-5-mini"
     assert props["temperature"]["default"] == 1.0
     assert props["streaming"]["default"] is True
-    assert props["reasoning_effort"]["default"] == "default"
+    # Recommended values for the help-desk chatbot (maintainer's choice).
+    assert props["reasoning_effort"]["default"] == "low"
     assert props["verbosity"]["default"] == "default"
-    # Pre-filled with the OpenAI library defaults (openai 1.39.0).
-    assert props["request_timeout"]["default"] == 600.0
+    assert props["request_timeout"]["default"] == 120.0
     assert props["request_timeout"]["type"] == "number"
     assert props["max_retries"]["default"] == 2
     assert props["max_retries"]["type"] == "integer"
+    # Limits shown to the panel, same as those enforced in chat_openai_kwargs.
+    assert props["request_timeout"]["minimum"] == 30
+    assert props["max_retries"]["minimum"] == 0
+    assert props["max_retries"]["maximum"] == 10
 
 
 def test_menus_match_the_allowed_values(plugin):
@@ -134,7 +140,25 @@ def test_same_field_names_as_the_builtin_model(plugin):
 
 # --- model creation as the core does it --------------------------------------------
 
-def test_core_call_with_panel_defaults_matches_the_library_defaults(plugin):
+def test_panel_defaults(plugin):
+    """What the panel pre-fills, saved as is with only the key added."""
+    config = plugin.LLMOpenAIChatWithParametersConfig
+    props = config.model_json_schema()["properties"]
+    saved = {name: spec["default"] for name, spec in props.items() if "default" in spec}
+    saved["openai_api_key"] = FAKE_KEY
+    llm = config.get_llm_from_config(saved)
+    assert llm.kwargs == {
+        "openai_api_key": FAKE_KEY,
+        "model_name": "gpt-5-mini",
+        "temperature": 1.0,
+        "streaming": True,
+        "extra_body": {"reasoning_effort": "low"},
+        "timeout": FakeTimeout(120.0, connect=5.0),
+        "max_retries": 2,
+    }
+
+
+def test_core_call_equivalent_to_the_builtin_model(plugin):
     llm = plugin.LLMOpenAIChatWithParametersConfig.get_llm_from_config(dict(SAVED))
     assert isinstance(llm, FakeChatOpenAI)
     assert llm.kwargs == {
@@ -162,11 +186,17 @@ def test_timeout_keeps_the_library_connect_timeout(plugin):
     assert llm.kwargs["timeout"] == FakeTimeout(60, connect=5.0)
 
 
-def test_timeout_below_five_seconds_also_limits_connect(plugin):
-    llm = plugin.LLMOpenAIChatWithParametersConfig.get_llm_from_config(
-        {**SAVED, "request_timeout": 3}
-    )
-    assert llm.kwargs["timeout"] == FakeTimeout(3, connect=3)
+@pytest.mark.parametrize("value", ["inf", "nan", 5, 1000])
+def test_out_of_range_numbers_log_our_message(plugin, value):
+    # "inf" used to raise OverflowError, which skipped the plugin's log line.
+    field = "max_retries" if value == 1000 else "request_timeout"
+    with pytest.raises(ValueError):
+        plugin.LLMOpenAIChatWithParametersConfig.get_llm_from_config({**SAVED, field: value})
+    assert len(plugin.logged) == 1
+    level, message = plugin.logged[0]
+    assert level == "error"
+    assert message.startswith("OpenAI Model Parameters: invalid setting: " + field)
+    assert FAKE_KEY not in message
 
 
 def test_core_call_with_values(plugin):

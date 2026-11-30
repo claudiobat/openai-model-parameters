@@ -23,9 +23,19 @@ from cat.log import log
 from cat.mad_hatter.decorators import hook
 
 try:
-    from .chat_openai_kwargs import build_chat_openai_kwargs, describe_parameters
+    from .chat_openai_kwargs import (
+        MAX_RETRIES,
+        MIN_REQUEST_TIMEOUT,
+        build_chat_openai_kwargs,
+        describe_parameters,
+    )
 except ImportError:
-    from chat_openai_kwargs import build_chat_openai_kwargs, describe_parameters
+    from chat_openai_kwargs import (
+        MAX_RETRIES,
+        MIN_REQUEST_TIMEOUT,
+        build_chat_openai_kwargs,
+        describe_parameters,
+    )
 
 
 # str + Enum: the admin panel renders Enum fields as drop-down menus (the core
@@ -94,29 +104,38 @@ class LLMOpenAIChatWithParametersConfig(LLMSettings):
     )
     streaming: bool = True
 
+    # Recommended values for a help-desk chatbot on gpt-5-mini (maintainer's
+    # choice, 2026-11-30): reasoning low cut the median answer time from 9.7 to
+    # 4.3 s, and a 120 s timeout keeps the worst case during an OpenAI outage at
+    # about 6 minutes (3 attempts) instead of 30. These defaults only pre-fill
+    # the panel; settings already saved keep their values.
     reasoning_effort: ReasoningEffort = Field(
-        default=ReasoningEffort.DEFAULT,
+        default=ReasoningEffort.LOW,
         title="Reasoning effort",
-        description="'default' sends nothing: the model uses its own default (medium for GPT-5). Only for reasoning models.",
+        description="'default' sends nothing: the model uses its own default (medium for GPT-5). Only for reasoning models: with other models choose 'default'.",
     )
     verbosity: Verbosity = Field(
         default=Verbosity.DEFAULT,
         title="Verbosity",
         description="Length of the answer. 'default' sends nothing. Only for GPT-5 models.",
     )
-    # Pre-filled with the OpenAI library defaults (openai 1.39.0 in the Cat
-    # image: 600 s, 2 retries), so the request behaves as with the built-in
-    # model. A field cleared in the panel is not sent, which also means the
-    # library default.
+    # The OpenAI library defaults (openai 1.39.0 in the Cat image) are 600 s and
+    # 2 retries; a field cleared in the panel is not sent, so the library
+    # default applies.
+    # ge/le only document the limits in the JSON schema: the core does not
+    # validate saved settings, chat_openai_kwargs.py enforces them.
     request_timeout: float = Field(
-        default=600.0,
+        default=120.0,
+        ge=MIN_REQUEST_TIMEOUT,
         title="Request timeout (seconds)",
-        description="How long to wait for an answer. Library default: 600. Not below 30.",
+        description=f"How long to wait for an answer. Minimum: {MIN_REQUEST_TIMEOUT}. Library default (field cleared): 600. With reasoning medium or high use at least 300.",
     )
     max_retries: int = Field(
         default=2,
+        ge=0,
+        le=MAX_RETRIES,
         title="Retries",
-        description="How many times a failed request is retried. Library default: 2.",
+        description=f"How many times a failed request is retried, from 0 to {MAX_RETRIES}. Library default: 2.",
     )
 
     _pyclass: Type = ChatOpenAIWithParameters

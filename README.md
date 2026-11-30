@@ -10,7 +10,7 @@ The built-in model configuration has no field for it. The value can be forced th
 
 ## Parameters
 
-The defaults reproduce the behaviour of the built-in model: selecting this model changes nothing until a value is modified.
+The defaults are the values recommended for a help-desk chatbot on `gpt-5-mini`: reasoning effort `low`, a 120-second timeout and 2 retries. **Selecting this model therefore changes the behaviour at once**: answers come with less reasoning and a shorter timeout than with the built-in model. The defaults only pre-fill the form; settings already saved keep their values.
 
 | Field | Default | Values | Notes |
 | --- | --- | --- | --- |
@@ -18,14 +18,16 @@ The defaults reproduce the behaviour of the built-in model: selecting this model
 | Model | `gpt-5-mini` | text | As in the built-in model |
 | Temperature | `1` | number | GPT-5 models accept only `1` |
 | Streaming | on | on/off | Affects only WebSocket clients (the admin chat); clients using HTTP `/message` receive the full answer either way |
-| Reasoning effort | `default` | `default`, `minimal`, `low`, `medium`, `high` | `default` sends nothing and the model uses its own default (`medium` for GPT-5) |
+| Reasoning effort | `low` | `default`, `minimal`, `low`, `medium`, `high` | `default` sends nothing and the model uses its own default (`medium` for GPT-5). With a model that does not support it, choose `default` |
 | Verbosity | `default` | `default`, `low`, `medium`, `high` | Length of the answer. `default` sends nothing |
-| Request timeout | `600` | seconds, > 0 | How long to wait for an answer from OpenAI. `600` is the OpenAI library default. Not below 30. The connection timeout stays at the library's 5 seconds |
-| Retries | `2` | integer ≥ 0 | How many times a failed request is retried. `2` is the OpenAI library default |
+| Request timeout | `120` | seconds, ≥ 30 | How long to wait for an answer from OpenAI. With reasoning `medium` or `high` use at least `300`. The connection timeout stays at the library's 5 seconds |
+| Retries | `2` | integer, 0–10 | How many times a failed request is retried. `2` is the OpenAI library default |
 
-Request timeout and retries are pre-filled with the defaults of the OpenAI library in the Cat image, so the request behaves as with the built-in model. A cleared field is not sent and the library default applies.
+To get exactly the request of the built-in model, set reasoning effort and verbosity to `default` and clear request timeout and retries: a cleared field is not sent and the OpenAI library default applies (600 seconds, 2 retries).
 
-An invalid value (for example a negative number of retries) stops the model from loading: the Cat log shows `OpenAI Model Parameters: invalid setting: ...` followed by `Error during LLM instantiation`, and the Cat falls back to its default model.
+The limits exist because a timeout below 30 seconds cuts off answers that need reasoning (and each cut-off request is retried), and many retries make every message hang for a long time during an OpenAI outage. If OpenAI stops answering, a message can wait up to about (retries + 1) × timeout: about 6 minutes with the defaults, about 30 minutes with the library's 600 seconds. If the chatbot is reached through a proxy or ingress with its own timeout (often 60 seconds), keep the plugin timeout at or below it. After the rollout, set the timeout to about 3–4 times the slowest answer observed in the logs.
+
+An invalid value (for example a timeout of 10 seconds, 20 retries, or `inf`) stops the model from loading: the Cat log shows `OpenAI Model Parameters: invalid setting: ...` followed by `Error during LLM instantiation`, and the Cat falls back to its default model.
 
 Reasoning effort and verbosity are sent inside `extra_body`, so they reach OpenAI even when the OpenAI library installed in the Cat image is too old to know them.
 
@@ -49,7 +51,7 @@ Tested on Cheshire Cat AI 1.9.2 with `langchain-openai` 0.1.7, `openai` 1.39.0, 
 5. Check the Cat log. Every time the model is loaded the plugin writes one line with the values in use (never the API key):
 
    ```text
-   OpenAI Model Parameters: creating ChatOpenAI (model=gpt-5-mini, reasoning_effort=low, verbosity=default, timeout=600, max_retries=2)
+   OpenAI Model Parameters: creating ChatOpenAI (model=gpt-5-mini, reasoning_effort=low, verbosity=default, timeout=120, max_retries=2)
    ```
 
    `Error during LLM instantiation` in the log means the model did not load and the Cat is using its default model. To measure response times, read the log with timestamps (`docker logs -t` or `kubectl logs --timestamps`) and compare the `UserMessage` and `AgentOutput` lines.
