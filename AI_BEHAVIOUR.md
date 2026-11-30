@@ -30,6 +30,15 @@ Run once at the start of a session, and again only if the user asks to reload th
   - saving of the model settings without validation (`cat/routes/llm.py`, `upsert_llm_setting`): values may be missing, empty or strings;
   - plugin id derived from the uploaded ZIP file name (`cat/mad_hatter/plugin_extractor.py`, `create_plugin_id`).
 - The Cat image runs **Python 3.10** (`core/Dockerfile`): do not use syntax or standard-library features from later versions.
+- Library versions in the local image, read with `pip list` in the container because `core/pyproject.toml` is missing: `langchain-openai` 0.1.7, `langchain-core` 0.2.43, `openai` 1.39.0, `pydantic` 2.4.2. Re-read them after an image change instead of assuming.
+
+## Local environment
+
+- The local Cat is the Docker container `cheshire_cat_core`, which mounts `stregattov1/core` on `/app`; admin at `http://localhost:1865/admin`. Starting and stopping it, `docker logs` and read-only `docker exec` checks are allowed locally.
+- Read the local admin API key from the container environment (`printenv CCAT_API_KEY`) into a variable; never print it.
+- After changing the plugin code, reload it on the local Cat by toggling it off and on (`PUT /plugins/toggle/openai-model-parameters`) **only while the built-in model is selected**; otherwise the Cat falls back to its default model.
+- Use `docker logs -t` to get per-line timestamps; the Cat log has none.
+- Changing the local model settings or sending messages with the maintainer's OpenAI key costs money: ask first.
 
 ## Engineering rules
 

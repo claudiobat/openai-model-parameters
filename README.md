@@ -38,6 +38,8 @@ Use reasoning effort and verbosity only with models that support them (GPT-5 fam
 | Cheshire Cat AI | `1.9.2`, on the `1.x` line |
 | Python packages | none beyond the core (`langchain_openai` is part of it) |
 
+Tested on Cheshire Cat AI 1.9.2 with `langchain-openai` 0.1.7, `openai` 1.39.0, `pydantic` 2.4.2 and Python 3.10.
+
 ## Installation
 
 1. Copy the `openai-model-parameters` folder into the Cheshire Cat plugins directory, or build the ZIP with `python .tools/package-plugin.py` and upload `dist/openai_model_parameters.zip` from the admin panel. Do not rename the ZIP: Cheshire Cat AI derives the plugin id from the file name, so a different name installs a second copy instead of replacing the existing one.
@@ -47,10 +49,10 @@ Use reasoning effort and verbosity only with models that support them (GPT-5 fam
 5. Check the Cat log. Every time the model is loaded the plugin writes one line with the values in use (never the API key):
 
    ```text
-   OpenAI Model Parameters: creating ChatOpenAI (model=gpt-5-mini, reasoning_effort=low, verbosity=default, timeout=600.0, max_retries=2)
+   OpenAI Model Parameters: creating ChatOpenAI (model=gpt-5-mini, reasoning_effort=low, verbosity=default, timeout=600, max_retries=2)
    ```
 
-   `Error during LLM instantiation` in the log means the model did not load and the Cat is using its default model.
+   `Error during LLM instantiation` in the log means the model did not load and the Cat is using its default model. To measure response times, read the log with timestamps (`docker logs -t` or `kubectl logs --timestamps`) and compare the `UserMessage` and `AgentOutput` lines.
 
 ## Important
 
